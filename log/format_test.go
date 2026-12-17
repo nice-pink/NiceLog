@@ -227,3 +227,40 @@ func TestRemoteRecordRepairsUnmarshalable(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestJSONCommonDataCollisionKeepsPayload(t *testing.T) {
+	withFormat(t, FormatJSON, map[string]any{"_message": "common", "severity": "ERROR"})
+	m := lines(t, captureStdout(t, func() { InfoD(map[string]any{"message": "payload"}, "real") }))[0]
+	if m["message"] != "real" || m["_message"] != "common" || m["__message"] != "payload" || m["severity"] != "INFO" || m["_severity"] != "ERROR" {
+		t.Fatalf("got %v", m)
+	}
+}
+
+func TestJSONNoSeverityCallIgnoresCommonSeverity(t *testing.T) {
+	withFormat(t, FormatJSON, map[string]any{"severity": "ERROR"})
+	m := lines(t, captureStdout(t, func() { Println("hello") }))[0]
+	if _, ok := m["severity"]; ok || m["_severity"] != "ERROR" {
+		t.Fatalf("got %v", m)
+	}
+}
+
+func TestJSONLogStringReachesHTTPSink(t *testing.T) {
+	rec := &recorder{}
+	srv := rec.serve(t)
+	defer srv.Close()
+	withFormat(t, FormatJSON, nil)
+	c := defaultLogger.cfg
+	oldConn := c.Connection
+	defer func() { c.Connection = oldConn }()
+	Connect(Connection{Address: srv.URL, Protocol: "http"})
+	captureStdout(t, func() { LogString("hello") })
+	if !Flush() {
+		t.Fatal("flush")
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if rec.requests != 1 {
+		t.Fatalf("requests %d", rec.requests)
+	}
+	Close()
+}

@@ -56,11 +56,12 @@ func (l *logger) successD(data map[string]any, logs ...any) {
 }
 
 func (l *logger) logString(logs ...any) {
-	l.sendString(getMsg(logs...))
 	if l.cfg.Format == config.FormatJSON {
-		l.writeJSON(l.buildRecord(getMsg(logs...), nil, ""))
+		// same record for stdout and the remote sink, without severity
+		l.emit(true, "STRING", config.Reset, "", nil, logs...)
 		return
 	}
+	l.sendString(getMsg(logs...))
 	l.printLog(true, "STRING", config.Reset, logs...)
 }
 
@@ -91,18 +92,19 @@ func (l *logger) emit(newline bool, label, color, severity string, data map[stri
 // otherwise TimeFormat/IsUtc apply.
 func (l *logger) buildRecord(msg string, add map[string]any, severity string) map[string]any {
 	k := l.cfg.Keys
-	reserved := map[string]bool{k.Message: true, k.Timestamp: true}
-	if severity != "" {
-		reserved[k.Severity] = true
-	}
+	// The severity key is reserved even when this call has no severity, so data cannot fake one.
+	reserved := map[string]bool{k.Message: true, k.Timestamp: true, k.Severity: true}
 	rec := make(map[string]any, len(add)+len(l.cfg.CommonData)+3)
-	// Plain keys first, so a renamed clashing key never takes the place of an existing key.
-	put := func(src map[string]any) {
+	// Plain keys of both sources first (common data wins over the call's data, as before), then
+	// the clashing keys under their "_" names, so a renamed key never takes a name already in use.
+	for _, src := range []map[string]any{add, l.cfg.CommonData} {
 		for key, v := range src {
 			if !reserved[key] {
 				rec[key] = v
 			}
 		}
+	}
+	for _, src := range []map[string]any{add, l.cfg.CommonData} {
 		for key, v := range src {
 			if !reserved[key] {
 				continue
@@ -113,8 +115,6 @@ func (l *logger) buildRecord(msg string, add map[string]any, severity string) ma
 			rec[key] = v
 		}
 	}
-	put(add)
-	put(l.cfg.CommonData)
 	rec[k.Message] = msg
 	if severity != "" {
 		rec[k.Severity] = severity
