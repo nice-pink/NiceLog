@@ -33,6 +33,41 @@ log.Success("This was a great success!")
 log.InfoD(map[string]string{"ping":"pong"}, "Ping is pong")
 ```
 
+# JSON output on stdout
+
+By default stdout is human readable text. `log.SetFormat(log.FormatJSON)` (or `NICELOG_FORMAT=json` in the
+environment) writes exactly one JSON line per log call instead, without ANSI codes, so a collector that tails
+the container's stdout (Vector, Fluent Bit, Promtail, Victoria Logs agents) receives the structured data.
+
+```
+log.SetFormat(log.FormatJSON)   // default log.FormatText
+log.SetCommonData(map[string]any{"service": "api"})
+log.InfoD(map[string]any{"jobID": id}, "job queued")
+// {"jobID":"42","message":"job queued","service":"api","severity":"INFO","timestamp":"2026-12-17T14:05:19.843Z"}
+```
+
+- Message, severity and timestamp are under the configured `Keys` (default `message`, `severity`,
+  `timestamp`). The data map and the common data are merged at the top level.
+- `Print`, `Println` and `LogString` have no severity: the severity key is left out.
+- The timestamp is RFC 3339 with nanoseconds in UTC. `SetTimeFormat`, `SetIsUtc` and `SetLogTimestamp` only
+  apply to text mode.
+- Key precedence (also for the remote sinks, in both formats): the reserved message, severity and timestamp keys
+  win. A key of the data map or the common data that clashes with one is kept with a `_` prefix
+  (`message` becomes `_message`). Common data overrides the data map of a call for other keys.
+- A value JSON cannot encode (channel, func, NaN) is written as its `fmt.Sprint` form, the line is not lost.
+- Every line is written with one `Write`, concurrent calls cannot interleave inside a line.
+- In JSON mode the remote sinks get the same record, including the UTC nanosecond timestamp.
+
+Collector setup, for Victoria Logs (vlagent or Vector `http` sink to `/insert/jsonline`) point the fields at the keys:
+
+```
+_msg_field=message
+_time_field=timestamp
+```
+
+e.g. `http://victorialogs:9428/insert/jsonline?_msg_field=message&_time_field=timestamp&_stream_fields=service`.
+With a collector the in-process sink can stay off: leave `log.Connect` out.
+
 # Remote logging
 
 Currently supports:

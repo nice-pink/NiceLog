@@ -1,6 +1,8 @@
 package log
 
 import (
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,10 +19,14 @@ type logger struct {
 }
 
 func newLogger() *logger {
-	return &logger{
+	l := &logger{
 		mu:  sync.Mutex{},
 		cfg: config.DefaultConfig(),
 	}
+	if strings.EqualFold(os.Getenv("NICELOG_FORMAT"), "json") {
+		l.cfg.Format = config.FormatJSON
+	}
+	return l
 }
 
 func init() {
@@ -66,6 +72,27 @@ func SetLogLevelCritical() {
 	defaultLogger.mu.Lock()
 	defer defaultLogger.mu.Unlock()
 	defaultLogger.cfg.LogLevel = config.LLCritical
+}
+
+// stdout format
+
+// Format is the output format of stdout, see SetFormat.
+type Format = config.Format
+
+const (
+	// FormatText is the default: "<color>LEVEL:<reset> message".
+	FormatText = config.FormatText
+	// FormatJSON writes one json line per log call with the message, severity and timestamp under
+	// the configured Keys and the data and common data merged at the top level, without ANSI codes.
+	// The timestamp is RFC 3339 with nanoseconds in UTC. The remote sinks get the same record.
+	// NICELOG_FORMAT=json selects it at start without code.
+	FormatJSON = config.FormatJSON
+)
+
+func SetFormat(format Format) {
+	defaultLogger.mu.Lock()
+	defer defaultLogger.mu.Unlock()
+	defaultLogger.cfg.Format = format
 }
 
 // timestamp

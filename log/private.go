@@ -3,7 +3,6 @@ package log
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net"
 	"os"
 	"strings"
@@ -12,224 +11,145 @@ import (
 	"github.com/nice-pink/NiceLog/log/config"
 )
 
-func (l *logger) verbose(logs ...any) {
-	if l.cfg.LogLevel > config.LLVerbose {
+// leveled logs at a level; severity is the value of the severity key in structured output.
+func (l *logger) leveled(lv config.LogLevel, color, severity string, data map[string]any, logs ...any) {
+	if l.cfg.LogLevel > lv {
 		return
 	}
-	msg := getMsg(logs...)
-
-	prefix := config.GetLogLevelPrefix(config.LLVerbose)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLVerbose),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, nil, "VERBOSE")
+	l.emit(true, config.GetLogLevelPrefix(lv), color, severity, data, logs...)
 }
 
+func (l *logger) verbose(logs ...any) { l.verboseD(nil, logs...) }
 func (l *logger) verboseD(data map[string]any, logs ...any) {
-	if l.cfg.LogLevel > config.LLVerbose {
-		return
-	}
-	msg := getMsg(logs...)
-	level := config.GetLogLevelPrefix(config.LLVerbose)
-	l.printLog(
-		true,
-		level,
-		config.GetLogLevelColor(config.LLVerbose),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, data, "VERBOSE")
+	l.leveled(config.LLVerbose, config.GetLogLevelColor(config.LLVerbose), "VERBOSE", data, logs...)
 }
 
-func (l *logger) debug(logs ...any) {
-	if l.cfg.LogLevel > config.LLDebug {
-		return
-	}
-
-	msg := getMsg(logs...)
-	prefix := config.GetLogLevelPrefix(config.LLDebug)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLDebug),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, nil, "DEBUG")
-}
-
+func (l *logger) debug(logs ...any) { l.debugD(nil, logs...) }
 func (l *logger) debugD(data map[string]any, logs ...any) {
-	if l.cfg.LogLevel > config.LLDebug {
-		return
-	}
-	msg := getMsg(logs...)
-	prefix := config.GetLogLevelPrefix(config.LLDebug)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLDebug),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, data, "DEBUG")
+	l.leveled(config.LLDebug, config.GetLogLevelColor(config.LLDebug), "DEBUG", data, logs...)
 }
 
-func (l *logger) info(logs ...any) {
-	if l.cfg.LogLevel > config.LLInfo {
-		return
-	}
-	msg := getMsg(logs...)
-	prefix := config.GetLogLevelPrefix(config.LLInfo)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLInfo),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, nil, prefix)
-}
-
+func (l *logger) info(logs ...any) { l.infoD(nil, logs...) }
 func (l *logger) infoD(data map[string]any, logs ...any) {
-	if l.cfg.LogLevel > config.LLInfo {
-		return
-	}
-	msg := getMsg(logs...)
-	prefix := config.GetLogLevelPrefix(config.LLInfo)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLInfo),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, data, "INFO")
+	l.leveled(config.LLInfo, config.GetLogLevelColor(config.LLInfo), "INFO", data, logs...)
 }
 
-func (l *logger) warn(logs ...any) {
-	if l.cfg.LogLevel > config.LLWarn {
-		return
-	}
-	prefix := config.GetLogLevelPrefix(config.LLWarn)
-	msg := getMsg(logs...)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLWarn),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, nil, "WARN")
-}
-
+func (l *logger) warn(logs ...any) { l.warnD(nil, logs...) }
 func (l *logger) warnD(data map[string]any, logs ...any) {
-	if l.cfg.LogLevel > config.LLWarn {
-		return
-	}
-	prefix := config.GetLogLevelPrefix(config.LLWarn)
-	msg := getMsg(logs...)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLWarn),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, data, prefix)
+	l.leveled(config.LLWarn, config.GetLogLevelColor(config.LLWarn), "WARN", data, logs...)
 }
 
-func (l *logger) error(logs ...any) {
-	if l.cfg.LogLevel > config.LLError {
-		return
-	}
-	prefix := config.GetLogLevelPrefix(config.LLError)
-	msg := getMsg(logs...)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLError),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, nil, prefix)
-}
-
+func (l *logger) error(logs ...any) { l.errorD(nil, logs...) }
 func (l *logger) errorD(data map[string]any, logs ...any) {
-	if l.cfg.LogLevel > config.LLError {
-		return
-	}
-	prefix := config.GetLogLevelPrefix(config.LLError)
-	msg := getMsg(logs...)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLError),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, data, prefix)
+	l.leveled(config.LLError, config.GetLogLevelColor(config.LLError), "ERROR", data, logs...)
 }
 
-func (l *logger) critical(logs ...any) {
-	if l.cfg.LogLevel > config.LLCritical {
-		return
-	}
-	prefix := config.GetLogLevelPrefix(config.LLCritical)
-	msg := getMsg(logs...)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLCritical),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, nil, prefix)
-}
-
+func (l *logger) critical(logs ...any) { l.criticalD(nil, logs...) }
 func (l *logger) criticalD(data map[string]any, logs ...any) {
-	if l.cfg.LogLevel > config.LLCritical {
-		return
-	}
-	prefix := config.GetLogLevelPrefix(config.LLCritical)
-	msg := getMsg(logs...)
-	l.printLog(
-		true,
-		prefix,
-		config.GetLogLevelColor(config.LLCritical),
-		logs...,
-	)
-	l.sendJsonWithSeverity(msg, data, prefix)
+	l.leveled(config.LLCritical, config.GetLogLevelColor(config.LLCritical), "CRITICAL", data, logs...)
 }
 
-func (l *logger) success(logs ...any) {
-	if l.cfg.LogLevel > config.LLInfo {
-		return
-	}
-	level := config.GetLogLevelPrefix(config.LLInfo)
-	msg := getMsg(logs...)
-	l.printLog(true, level, config.Green, logs...)
-	l.sendJsonWithSeverity(msg, nil, "SUCCESS")
-}
-
+// success prints as INFO in green and is sent as SUCCESS.
+func (l *logger) success(logs ...any) { l.successD(nil, logs...) }
 func (l *logger) successD(data map[string]any, logs ...any) {
-	if l.cfg.LogLevel > config.LLInfo {
-		return
-	}
-	level := config.GetLogLevelPrefix(config.LLInfo)
-	msg := getMsg(logs...)
-	l.printLog(true, level, config.Green, logs...)
-	l.sendJsonWithSeverity(msg, data, "SUCCESS")
+	l.leveled(config.LLInfo, config.Green, "SUCCESS", data, logs...)
 }
 
 func (l *logger) logString(logs ...any) {
-	msg := getMsg(logs...)
-	l.sendString(msg)
+	l.sendString(getMsg(logs...))
+	if l.cfg.Format == config.FormatJSON {
+		l.writeJSON(l.buildRecord(getMsg(logs...), nil, ""))
+		return
+	}
 	l.printLog(true, "STRING", config.Reset, logs...)
 }
 
-func (l *logger) print(logs ...any) {
+func (l *logger) print(logs ...any)   { l.emit(false, "", config.Reset, "", nil, logs...) }
+func (l *logger) println(logs ...any) { l.emit(true, "", config.Reset, "", nil, logs...) }
+
+// emit writes one log call to stdout and to the remote sink. In json format both get the same
+// record, so the field names are identical.
+func (l *logger) emit(newline bool, label, color, severity string, data map[string]any, logs ...any) {
 	msg := getMsg(logs...)
-	l.printLog(false, "", config.Reset, logs...)
-	l.sendJsonWithSeverity(msg, nil, "")
+	if l.cfg.Format == config.FormatJSON {
+		rec := l.buildRecord(msg, data, severity)
+		l.writeJSON(rec)
+		if l.cfg.Connection.Address != "" {
+			l.dispatch(rec)
+		}
+		return
+	}
+	l.printLog(newline, label, color, logs...)
+	l.sendJsonWithSeverity(msg, data, severity)
 }
 
-func (l *logger) println(logs ...any) {
-	msg := getMsg(logs...)
-	l.printLog(true, "", config.Reset, logs...)
-	l.sendJsonWithSeverity(msg, nil, "")
+// buildRecord is the structured document of one log call. Precedence, lowest to highest: data of
+// the call, common data, then the reserved message, severity and timestamp keys. A data or common
+// key that clashes with a reserved key is kept under the key prefixed with "_" (repeated until
+// free) instead of being dropped or overwriting the reserved value. Before this the data keys
+// overwrote the reserved ones. The timestamp is RFC 3339 with nanoseconds in UTC in json format,
+// otherwise TimeFormat/IsUtc apply.
+func (l *logger) buildRecord(msg string, add map[string]any, severity string) map[string]any {
+	k := l.cfg.Keys
+	reserved := map[string]bool{k.Message: true, k.Timestamp: true}
+	if severity != "" {
+		reserved[k.Severity] = true
+	}
+	rec := make(map[string]any, len(add)+len(l.cfg.CommonData)+3)
+	// Plain keys first, so a renamed clashing key never takes the place of an existing key.
+	put := func(src map[string]any) {
+		for key, v := range src {
+			if !reserved[key] {
+				rec[key] = v
+			}
+		}
+		for key, v := range src {
+			if !reserved[key] {
+				continue
+			}
+			for reserved[key] || rec[key] != nil {
+				key = "_" + key
+			}
+			rec[key] = v
+		}
+	}
+	put(add)
+	put(l.cfg.CommonData)
+	rec[k.Message] = msg
+	if severity != "" {
+		rec[k.Severity] = severity
+	}
+	if l.cfg.Format == config.FormatJSON {
+		rec[k.Timestamp] = time.Now().UTC().Format(time.RFC3339Nano)
+	} else {
+		rec[k.Timestamp] = l.getFormattedTimestamp()
+	}
+	return rec
+}
+
+// marshalRecord never fails: a value json cannot encode (channel, func, NaN, cycle) is replaced
+// by its fmt.Sprint form, so the line is not lost.
+func marshalRecord(rec map[string]any) []byte {
+	if b, err := json.Marshal(rec); err == nil {
+		return b
+	}
+	safe := make(map[string]any, len(rec))
+	for key, v := range rec {
+		if _, err := json.Marshal(v); err != nil {
+			v = fmt.Sprint(v)
+		}
+		safe[key] = v
+	}
+	b, err := json.Marshal(safe)
+	if err != nil {
+		b = []byte(`{}`)
+	}
+	return b
+}
+
+// writeJSON writes the record as one line with a single Write, so a line is never split.
+func (l *logger) writeJSON(rec map[string]any) {
+	os.Stdout.Write(append(marshalRecord(rec), '\n'))
 }
 
 // private
@@ -258,27 +178,10 @@ func (l *logger) sendJsonWithSeverity(msg string, add map[string]any, severity s
 		}
 		return
 	}
+	l.dispatch(l.buildRecord(msg, add, severity))
+}
 
-	// create map
-	data := map[string]any{}
-	data[l.cfg.Keys.Message] = msg
-
-	// add severity
-	if severity != "" {
-		data[l.cfg.Keys.Severity] = severity
-	}
-
-	// add timestamp
-	data[l.cfg.Keys.Timestamp] = l.getFormattedTimestamp()
-
-	// copy additional
-	if add != nil {
-		maps.Copy(data, add)
-	}
-	if l.cfg.CommonData != nil {
-		maps.Copy(data, l.cfg.CommonData)
-	}
-
+func (l *logger) dispatch(data map[string]any) {
 	switch l.cfg.Connection.Protocol {
 	case "ndjson":
 		l.enqueueNdJson(data)
