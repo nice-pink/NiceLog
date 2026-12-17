@@ -208,3 +208,22 @@ func TestEnvSelectsJSON(t *testing.T) {
 		t.Fatal("NICELOG_FORMAT=json ignored")
 	}
 }
+
+func TestJSONNilKeyCollision(t *testing.T) {
+	withFormat(t, FormatJSON, nil)
+	m := lines(t, captureStdout(t, func() { InfoD(map[string]any{"_message": nil, "message": "x"}, "real") }))[0]
+	if m["__message"] != "x" || m["message"] != "real" {
+		t.Fatalf("got %v", m)
+	}
+}
+
+func TestRemoteRecordRepairsUnmarshalable(t *testing.T) {
+	rec := map[string]any{"ch": make(chan int), "ok": 1}
+	var m map[string]any
+	if err := json.Unmarshal(marshalRecord(rec), &m); err != nil || m["ok"] != float64(1) {
+		t.Fatalf("got %v %v", m, err)
+	}
+	if _, err := json.Marshal(sanitizeRecord(rec)); err != nil {
+		t.Fatal(err)
+	}
+}

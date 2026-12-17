@@ -107,7 +107,7 @@ func (l *logger) buildRecord(msg string, add map[string]any, severity string) ma
 			if !reserved[key] {
 				continue
 			}
-			for reserved[key] || rec[key] != nil {
+			for _, taken := rec[key]; reserved[key] || taken; _, taken = rec[key] {
 				key = "_" + key
 			}
 			rec[key] = v
@@ -133,6 +133,18 @@ func marshalRecord(rec map[string]any) []byte {
 	if b, err := json.Marshal(rec); err == nil {
 		return b
 	}
+	b, err := json.Marshal(sanitizeRecord(rec))
+	if err != nil {
+		b = []byte(`{}`)
+	}
+	return b
+}
+
+// sanitizeRecord returns rec, or a copy in which every value json cannot encode is its fmt.Sprint form.
+func sanitizeRecord(rec map[string]any) map[string]any {
+	if _, err := json.Marshal(rec); err == nil {
+		return rec
+	}
 	safe := make(map[string]any, len(rec))
 	for key, v := range rec {
 		if _, err := json.Marshal(v); err != nil {
@@ -140,11 +152,7 @@ func marshalRecord(rec map[string]any) []byte {
 		}
 		safe[key] = v
 	}
-	b, err := json.Marshal(safe)
-	if err != nil {
-		b = []byte(`{}`)
-	}
-	return b
+	return safe
 }
 
 // writeJSON writes the record as one line with a single Write, so a line is never split.
@@ -198,6 +206,7 @@ func (l *logger) enqueueNdJson(data map[string]any) {
 	if l.sink == nil || !l.checkRemoteSetupSanity() {
 		return
 	}
+	data = sanitizeRecord(data)
 	l.sink.enqueue(sinkItem{
 		addr:   l.cfg.Connection.Address + "?_stream_fields=stream&_time_field=date&_msg_field=event." + l.cfg.Keys.Message,
 		data:   data,
@@ -211,11 +220,7 @@ func (l *logger) enqueueJson(data map[string]any) {
 	if l.sink == nil || !l.checkRemoteSetupSanity() {
 		return
 	}
-	payload, err := json.Marshal(data)
-	if err != nil {
-		return
-	}
-	l.sink.enqueue(sinkItem{addr: l.cfg.Connection.Address, payload: payload})
+	l.sink.enqueue(sinkItem{addr: l.cfg.Connection.Address, payload: marshalRecord(data)})
 }
 
 func (l *logger) sendJson(data map[string]any) bool {
@@ -223,10 +228,7 @@ func (l *logger) sendJson(data map[string]any) bool {
 		return false
 	}
 
-	payload, err := json.Marshal(data)
-	if err != nil {
-		return false
-	}
+	payload := marshalRecord(data)
 
 	if os.Getenv("GU_REMOTE_LOG_DEBUG") == "true" {
 		fmt.Println(string(payload))
