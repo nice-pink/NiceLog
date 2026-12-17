@@ -23,6 +23,16 @@ func GetConnectionConfig(address, protocol, streamName, contentType string, time
 	}
 }
 
+// Format is the output format of the stdout writer.
+type Format int
+
+const (
+	// FormatText is the human readable default.
+	FormatText Format = iota
+	// FormatJSON writes one json document per line.
+	FormatJSON
+)
+
 type Config struct {
 	// std
 	Prefix   string
@@ -35,6 +45,8 @@ type Config struct {
 	IsUtc        bool
 	// remote
 	Connection ConnectionConfig
+	// stdout format
+	Format Format
 	// structured data
 	Keys       Keys
 	CommonData map[string]any
