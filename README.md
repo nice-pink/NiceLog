@@ -58,3 +58,30 @@ log.Connect(log.Connection{
 })
 log.Info("info log")
 ```
+
+## http and ndjson delivery
+
+The `http` and `ndjson` protocols do not post from the logging call. A log call only puts the line on a
+queue and returns, a small fixed set of workers sends from one http client with keep-alive, and `ndjson`
+lines are batched into one request. This keeps a service from opening a connection per log line.
+
+```
+log.Connect(log.Connection{
+    Address:       "http://localhost:9428/insert/jsonline",
+    Protocol:      "ndjson",
+    StreamName:    "test",
+    BatchSize:     100,              // lines per request, default 100
+    FlushInterval: time.Second,      // longest a partial batch waits, default 1s
+    QueueSize:     10000,            // lines waiting for a worker, default 10000
+    HTTPTimeout:   5 * time.Second,  // one request, default 5s
+})
+defer log.Close()                    // or log.Flush(), before the process exits
+```
+
+- The time of a line (`date`) is taken when it is logged, not when its batch is sent.
+- A full queue drops the newest line instead of blocking the caller. `log.Dropped()` returns the count and
+  a notice goes to stderr at most every 10 seconds.
+- A failed request is not retried. A log sink must not back up the service.
+- `log.Flush()` waits (at most 5 seconds) until everything accepted so far is sent. Without it, the last
+  lines of a process, up to one flush interval, are lost. `log.Close()` flushes and stops the workers.
+- The socket protocols (`tcp`, `udp`) are unchanged.

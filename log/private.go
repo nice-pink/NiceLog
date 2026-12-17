@@ -1,12 +1,10 @@
 package log
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net"
-	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -281,31 +279,40 @@ func (l *logger) sendJsonWithSeverity(msg string, add map[string]any, severity s
 		maps.Copy(data, l.cfg.CommonData)
 	}
 
-	if l.cfg.Connection.Protocol == "ndjson" {
-		go l.sendNdJson(data)
-	} else {
+	switch l.cfg.Connection.Protocol {
+	case "ndjson":
+		l.enqueueNdJson(data)
+	case "http":
+		l.enqueueJson(data)
+	default:
+		// tcp and udp sockets keep their own path: one short connection per line.
 		go l.sendJson(data)
 	}
 }
 
-func (l *logger) sendNdJson(data map[string]any) bool {
-	if !l.checkRemoteSetupSanity() {
-		return false
+// enqueueNdJson hands the line to the sink. The log time is taken here, not when the batch is sent.
+func (l *logger) enqueueNdJson(data map[string]any) {
+	if l.sink == nil || !l.checkRemoteSetupSanity() {
+		return
 	}
+	l.sink.enqueue(sinkItem{
+		addr:   l.cfg.Connection.Address + "?_stream_fields=stream&_time_field=date&_msg_field=event." + l.cfg.Keys.Message,
+		data:   data,
+		date:   time.Now().UTC().Format(time.RFC3339Nano),
+		stream: l.cfg.Connection.StreamName,
+	})
+}
 
-	baseData := map[string]any{
-		"date":   time.Now().UTC().Format(time.RFC3339Nano),
-		"event":  data,
-		"stream": l.cfg.Connection.StreamName,
+// enqueueJson hands one marshaled json document to the sink (one request per document).
+func (l *logger) enqueueJson(data map[string]any) {
+	if l.sink == nil || !l.checkRemoteSetupSanity() {
+		return
 	}
-	address := l.cfg.Connection.Address + "?_stream_fields=stream&_time_field=date&_msg_field=event." + l.cfg.Keys.Message
-	payload, err := json.Marshal(baseData)
+	payload, err := json.Marshal(data)
 	if err != nil {
-		return false
+		return
 	}
-	payload = append(payload, '\n')
-
-	return l.sendJsonViaHttp(address, payload)
+	l.sink.enqueue(sinkItem{addr: l.cfg.Connection.Address, payload: payload})
 }
 
 func (l *logger) sendJson(data map[string]any) bool {
@@ -322,10 +329,6 @@ func (l *logger) sendJson(data map[string]any) bool {
 		fmt.Println(string(payload))
 	}
 
-	// send via http or socket
-	if l.cfg.Connection.Protocol == "http" {
-		return l.sendJsonViaHttp(l.cfg.Connection.Address, payload)
-	}
 	return l.sendJsonViaSocket(payload)
 }
 
@@ -344,22 +347,6 @@ func (l *logger) sendJsonViaSocket(payload []byte) bool {
 		print("ERROR", l.cfg.Prefix, "cannot write payload", err.Error())
 		return false
 	}
-	return true
-}
-
-func (l *logger) sendJsonViaHttp(address string, payload []byte) bool {
-	req, err := http.NewRequest(http.MethodPost, address, bytes.NewBuffer(payload))
-	if err != nil {
-		return false
-	}
-	if l.cfg.Connection.ContentType != "" {
-		req.Header.Set("Content-Type", l.cfg.Connection.ContentType)
-	}
-	resp, err := l.httpClient.Do(req)
-	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
 	return true
 }
 

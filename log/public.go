@@ -1,7 +1,6 @@
 package log
 
 import (
-	"net/http"
 	"sync"
 	"time"
 
@@ -12,9 +11,9 @@ import (
 var defaultLogger *logger
 
 type logger struct {
-	mu         sync.Mutex
-	cfg        *config.Config
-	httpClient *http.Client
+	mu   sync.Mutex
+	cfg  *config.Config
+	sink *sink // http and ndjson remote logging, see sink.go
 }
 
 func newLogger() *logger {
@@ -113,6 +112,18 @@ type Connection struct {
 	StreamName  string
 	Timeout     time.Duration
 	ContentType string
+
+	// The fields below tune the http and ndjson protocols; a zero value takes the default.
+
+	// BatchSize is the number of ndjson lines sent in one request (default 100).
+	BatchSize int
+	// FlushInterval is how long a partial ndjson batch waits before it is sent (default 1s).
+	FlushInterval time.Duration
+	// QueueSize is how many lines may wait for a worker (default 10000). A full queue drops the
+	// newest line instead of blocking the caller, see Dropped.
+	QueueSize int
+	// HTTPTimeout is the timeout of one request (default 5s).
+	HTTPTimeout time.Duration
 }
 
 func Connect(cfg Connection) {
@@ -121,12 +132,62 @@ func Connect(cfg Connection) {
 	connectionConfig := config.GetConnectionConfig(cfg.Address, cfg.Protocol, cfg.StreamName, cfg.ContentType, cfg.Timeout)
 	if shouldInitHttpClient(cfg) {
 		defaultLogger.cfg.Connection = connectionConfig
-		defaultLogger.httpClient = &http.Client{
-			Timeout: 1 * time.Second,
+		old := defaultLogger.sink
+		defaultLogger.sink = newSink(sinkOptions{
+			Batch:         cfg.Protocol == "ndjson",
+			BatchSize:     cfg.BatchSize,
+			FlushInterval: cfg.FlushInterval,
+			QueueSize:     cfg.QueueSize,
+			HTTPTimeout:   cfg.HTTPTimeout,
+			ContentType:   cfg.ContentType,
+		})
+		if old != nil {
+			// Lines already accepted by the previous connection are still delivered.
+			go old.close(flushTimeout)
 		}
 	} else {
 		defaultLogger.connect(connectionConfig)
 	}
+}
+
+// flushTimeout bounds Flush and Close.
+const flushTimeout = 5 * time.Second
+
+// Flush sends everything the http or ndjson connection has accepted so far, waiting at most five
+// seconds. Call it before the process exits, otherwise the last lines (up to one flush interval) are
+// lost. It reports whether the queue drained. Without such a connection it returns true.
+func Flush() bool {
+	defaultLogger.mu.Lock()
+	s := defaultLogger.sink
+	defaultLogger.mu.Unlock()
+	if s == nil {
+		return true
+	}
+	return s.flush(flushTimeout)
+}
+
+// Close flushes like Flush and stops the connection's workers. Lines logged afterwards are not sent.
+func Close() bool {
+	defaultLogger.mu.Lock()
+	s := defaultLogger.sink
+	defaultLogger.sink = nil
+	defaultLogger.mu.Unlock()
+	if s == nil {
+		return true
+	}
+	return s.close(flushTimeout)
+}
+
+// Dropped is the number of remote log lines dropped because the queue was full or the connection was
+// closed. Delivery failures are counted separately and not retried.
+func Dropped() uint64 {
+	defaultLogger.mu.Lock()
+	s := defaultLogger.sink
+	defaultLogger.mu.Unlock()
+	if s == nil {
+		return 0
+	}
+	return s.dropped.Load()
 }
 
 func shouldInitHttpClient(cfg Connection) bool {
