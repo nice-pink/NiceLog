@@ -6,3 +6,18 @@ bin/
 
 # OS
 .DS_Store
+CLAUDE.local.md
+events.jsonl
+/.megavibe-work/
+.claude/hooks/
+.claude/rules/
+.claude/shared-memory-full.md
+.claude/skills/
+.claude/agents/
+.claude/settings.json
+.claude/settings.json.megavibe-backup*
+.claude/settings.local.json.megavibe-backup*
+.claude/megavibe-files.json
+megavibe-deliverables
+.agent
+.claude
