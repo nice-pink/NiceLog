@@ -54,7 +54,7 @@ log.InfoD(map[string]any{"jobID": id}, "job queued")
 - Key precedence (also for the remote sinks, in both formats): the reserved message, severity and timestamp keys
   win. A key of the data map or the common data that clashes with one is kept with a `_` prefix
   (`message` becomes `_message`). Common data overrides the data map of a call for other keys.
-- A value JSON cannot encode (channel, func, NaN) is written as its `fmt.Sprint` form, the line is not lost.
+- A value JSON cannot encode is replaced, the line is not lost: channels, funcs, NaN, Stringers and errors by their `fmt.Sprint` form, maps, slices, structs and pointers (a cycle is the usual cause) by `<unmarshalable TYPE>`.
 - Every line is written with one `Write`, concurrent calls cannot interleave inside a line.
 - In JSON mode the remote sinks get the same record, including the UTC nanosecond timestamp.
 

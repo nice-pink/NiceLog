@@ -264,3 +264,16 @@ func TestJSONLogStringReachesHTTPSink(t *testing.T) {
 	}
 	Close()
 }
+
+func TestJSONCyclicValueDoesNotCrash(t *testing.T) {
+	withFormat(t, FormatJSON, nil)
+	m := map[string]any{}
+	m["self"] = m
+	type node struct{ Next *node }
+	n := &node{}
+	n.Next = n
+	out := lines(t, captureStdout(t, func() { InfoD(map[string]any{"payload": m, "n": n, "s": []any{m}}, "failed") }))[0]
+	if out["message"] != "failed" || out["payload"] != "<unmarshalable map[string]interface {}>" {
+		t.Fatalf("got %v", out)
+	}
+}

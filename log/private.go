@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"reflect"
 	"strings"
 	"time"
 
@@ -148,11 +149,27 @@ func sanitizeRecord(rec map[string]any) map[string]any {
 	safe := make(map[string]any, len(rec))
 	for key, v := range rec {
 		if _, err := json.Marshal(v); err != nil {
-			v = fmt.Sprint(v)
+			v = fallbackString(v)
 		}
 		safe[key] = v
 	}
 	return safe
+}
+
+// fallbackString is the stand-in for a value json cannot encode. fmt.Sprint is used for what it
+// cannot loop on (scalars, channels, funcs, Stringers and errors). A map, slice, struct or pointer
+// is the likely cause of the failure when it contains itself, and fmt.Sprint of such a value
+// overflows the stack, which no recover catches, so it gets its type name instead.
+func fallbackString(v any) string {
+	switch v.(type) {
+	case fmt.Stringer, error:
+		return fmt.Sprint(v)
+	}
+	switch reflect.ValueOf(v).Kind() {
+	case reflect.Map, reflect.Slice, reflect.Array, reflect.Struct, reflect.Pointer, reflect.Interface:
+		return fmt.Sprintf("<unmarshalable %T>", v)
+	}
+	return fmt.Sprint(v)
 }
 
 // writeJSON writes the record as one line with a single Write, so a line is never split.
